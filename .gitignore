@@ -42,6 +42,13 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
+# Local test credentials — NEVER commit (§0.22, gotcha #260/#275).
+# Contains TEST_EMAIL/TEST_PASSWORD and ADMIN_EMAIL/ADMIN_PASSWORD.
+# The explicit .env rules above do NOT match ".env.test" (no .local suffix),
+# which left it untracked-but-visible and one `git add -A` away from a leak.
+.env.test
+.env.*.local
+
 # temp directory
 .temp
 .tmp
