@@ -70,7 +70,29 @@ enum NotificationType {
   BOOKING_NO_SHOW       // عدم حضور (برای مشتری)
   TICKET_REPLY          // پاسخ جدید به تیکت
   TICKET_STATUS_CHANGED // تغییر وضعیت تیکت
+  PLATFORM_REVIEW_SUBMITTED // نظر جدید درباره پلتفرم (به ادمین‌ها)
+  PLATFORM_REVIEW_APPROVED  // نظر تأیید و منتشر شد (به نویسنده)
+  PLATFORM_REVIEW_REJECTED  // نظر رد شد + دلیل (به نویسنده)
   SYSTEM                // اعلان‌های سیستمی (آینده)
+
+  // ──── DEPRECATED — هرگز در کد استفاده نشوند ────
+  // این دو مقدار از یک تلاش نیمه‌کارهٔ قبلی روی DB باقی مانده بودند
+  // (بدون جدول، بدون رکورد). حذف مقدار از enum در PostgreSQL نیازمند
+  // بازسازی کامل type است، پس نگه داشته شدند تا migration history
+  // با واقعیت DB یکی بماند. Phase 29 از PLATFORM_REVIEW_* استفاده می‌کند.
+  SITE_REVIEW_APPROVED
+  SITE_REVIEW_REJECTED
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Phase 29: Platform Reviews — نظرات کاربران دربارهٔ خودِ رزویو
+// جدا از BusinessReview (که نظر دربارهٔ یک کسب‌وکار است)
+// ═══════════════════════════════════════════════════════════════
+enum PlatformReviewStatus {
+  PENDING   // در صف بررسی ادمین — هرگز مستقیم منتشر نمی‌شود
+  APPROVED  // تأیید شده — روی /reviews نمایش داده می‌شود
+  REJECTED  // رد شده + دلیل — کاربر می‌تواند ویرایش و ارسال مجدد کند
+  HIDDEN    // قبلاً منتشر شده بود، بعداً مخفی شد
 }
 
 model User {
@@ -99,6 +121,7 @@ model User {
   adminProfile    Admin? // ← NEW: Admin RBAC profile (Phase 24)
   supportTickets  SupportTicket[] @relation("UserSupportTickets") // ← NEW: Support tickets (Phase 27)
   notifications   Notification[]  @relation("UserNotifications") // ← NEW: In-app notifications (Phase 28A)
+  platformReview  PlatformReview? @relation("UserPlatformReview") // ← NEW: Platform review (Phase 29) — one per user
 
   @@map("users")
 }
@@ -669,4 +692,56 @@ model Notification {
   @@index([userId, createdAt])  // لیست اعلان‌ها (جدیدترین اول)
   @@index([userId, isRead])     // شمارش unread (برای badge)
   @@map("notifications")
+}
+
+/**
+ * PlatformReview — نظر کاربر دربارهٔ خودِ پلتفرم رزویو (Phase 29)
+ *
+ * ⚠️ کاملاً جدا از BusinessReview:
+ *   BusinessReview → «آرایشگاه نیما خوب بود»  → روی /b/[slug]
+ *   PlatformReview → «رزویو کارم را راحت کرد» → روی /reviews
+ *
+ * چرخه حیات:
+ *   کاربر ثبت می‌کند → PENDING (هرگز مستقیم منتشر نمی‌شود)
+ *   ادمین بررسی → APPROVED (انتشار عمومی) یا REJECTED (با دلیل)
+ *   REJECTED → کاربر ویرایش می‌کند → PENDING مجدد
+ *   APPROVED → ادمین می‌تواند HIDDEN کند (گزارش تخلف)
+ *
+ * userId @unique: طبق تصمیم صاحب پروژه، هر کاربر فقط یک نظر دارد.
+ *   unique در سطح DB جلوی race condition را هم می‌گیرد (نه فقط چک در service).
+ *   ویرایش همان رکورد را update می‌کند، پس unique مشکلی ایجاد نمی‌کند.
+ *
+ * hasRealBooking: در لحظهٔ ثبت از روی رزروهای واقعی محاسبه می‌شود.
+ *   نشان «کاربر تأییدشده» در UI بر اساس این فیلد است — قابل جعل نیست.
+ *
+ * roleAtSubmit: snapshot نقش (مثل TicketMessage.senderName) تا اگر کاربر
+ *   بعداً نقشش عوض شد، تاریخچه دست‌نخورده بماند.
+ */
+model PlatformReview {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation("UserPlatformReview", fields: [userId], references: [id], onDelete: Cascade)
+
+  // ──── محتوا ────
+  rating Int    // ۱ تا ۵ (اعتبارسنجی DTO)
+  text   String @db.Text // ۱۰ تا ۱۰۰۰ کاراکتر (اعتبارسنجی DTO)
+
+  // ──── Snapshot در زمان ثبت ────
+  roleAtSubmit   UserRole // CUSTOMER | OWNER | ADMIN
+  hasRealBooking Boolean  @default(false) // حداقل ۱ رزرو CONFIRMED/COMPLETED
+
+  // ──── Moderation ────
+  status            PlatformReviewStatus @default(PENDING)
+  reviewedByAdminId String? // Admin.id (نه User.id) — بدون FK برای حفظ تاریخچه
+  reviewedAt        DateTime?
+  rejectionReason   String?  @db.Text // به کاربر نمایش داده می‌شود (حداقل ۱۰ کاراکتر)
+
+  // ──── Timestamps ────
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // ──── Indexes ────
+  @@index([status, createdAt]) // لیست عمومی + صف ادمین
+  @@index([status, rating])    // فیلتر ستاره + توزیع امتیاز
+  @@map("platform_reviews")
 }

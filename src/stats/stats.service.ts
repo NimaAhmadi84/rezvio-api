@@ -55,11 +55,33 @@ export class StatsService {
       activeCities,
       categoriesCount,
       activeOwners,
-      averageRating: 4.9,
+      // Phase 29: averageRating now comes from real platform reviews.
+      // If fewer than MIN_REVIEWS_FOR_AVERAGE approved reviews exist,
+      // this will be null and the UI must not display any rating number.
+      averageRating: await this.computeRealAverageRating(),
     };
 
     this.logger.debug(`📊 Landing stats: ${JSON.stringify(stats)}`);
     return stats;
+  }
+
+  /**
+   * محاسبهٔ میانگین واقعی نظرات پلتفرم (Phase 29)
+   *
+   * اگر کمتر از ۵ نظر تأییدشده وجود داشته باشد، null برمی‌گرداند.
+   * این عدد جایگزین hardcoded 4.9 شده است.
+   */
+  private async computeRealAverageRating(): Promise<number | null> {
+    const MIN = 5;
+    const result = await this.prisma.platformReview.aggregate({
+      where: { status: 'APPROVED' },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    const count = result._count?._all ?? 0;
+    if (count < MIN) return null;
+    const avg = result._avg?.rating;
+    return avg != null ? Number(avg.toFixed(2)) : null;
   }
 
   /**

@@ -82,6 +82,10 @@ const defaultPermissions = [
   { code: 'ticket:reply',         module: 'ticket', action: 'reply',         description: 'پاسخ به تیکت‌ها' },
   { code: 'ticket:change-status', module: 'ticket', action: 'change-status', description: 'تغییر وضعیت تیکت‌ها' },
   { code: 'ticket:assign',        module: 'ticket', action: 'assign',        description: 'تخصیص تیکت به ادمین (فقط Super Admin)' },
+
+  // Platform Reviews (Phase 29) — نظرات کاربران دربارهٔ خودِ رزویو
+  { code: 'review:view',     module: 'review', action: 'view',     description: 'مشاهده نظرات درباره پلتفرم' },
+  { code: 'review:moderate', module: 'review', action: 'moderate', description: 'تأیید/رد/مخفی‌کردن نظرات درباره پلتفرم' },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -121,15 +125,17 @@ const defaultRoles = [
       'user:view',
       'booking:view', 'booking:change-status',
       'ticket:view', 'ticket:reply', 'ticket:change-status', // ← Phase 27
+      'review:view', // ← Phase 29 (فقط مشاهده نظرات پلتفرم)
     ],
   },
   {
     name: 'Content Manager',
-    description: 'مدیریت دسته‌بندی‌ها و محتوا',
+    description: 'مدیریت دسته‌بندی‌ها، محتوا و نظرات کاربران درباره پلتفرم',
     isSystem: true,
     permissions: [
       'category:view', 'category:create', 'category:update', 'category:delete',
       'business:view',
+      'review:view', 'review:moderate', // ← Phase 29 (moderation نظرات پلتفرم)
     ],
   },
 ];
