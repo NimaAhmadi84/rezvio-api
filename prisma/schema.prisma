@@ -734,7 +734,8 @@ model PlatformReview {
   status            PlatformReviewStatus @default(PENDING)
   reviewedByAdminId String? // Admin.id (نه User.id) — بدون FK برای حفظ تاریخچه
   reviewedAt        DateTime?
-  rejectionReason   String?  @db.Text // به کاربر نمایش داده می‌شود (حداقل ۱۰ کاراکتر)
+  rejectionReason   String?  @db.Text // دلیل رد/مخفی‌سازی
+  adminReply        String?  @db.Text // پاسخ اختیاری ادمین هنگام تأیید (تشکر/بازخورد)
 
   // ──── Timestamps ────
   createdAt DateTime @default(now())

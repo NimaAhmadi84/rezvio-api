@@ -36,6 +36,7 @@ const PUBLIC_REVIEW_SELECT = {
   text: true,
   roleAtSubmit: true,
   hasRealBooking: true,
+  adminReply: true,
   createdAt: true,
   user: { select: { name: true } },
 } as const;
@@ -49,6 +50,7 @@ const MINE_SELECT = {
   text: true,
   status: true,
   rejectionReason: true,
+  adminReply: true,
   roleAtSubmit: true,
   hasRealBooking: true,
   reviewedAt: true,
@@ -138,6 +140,7 @@ export class PlatformReviewsService {
       text: r.text,
       roleAtSubmit: r.roleAtSubmit,
       hasRealBooking: r.hasRealBooking,
+      adminReply: r.adminReply,
       createdAt: r.createdAt,
       authorFirstName: firstName(r.user?.name ?? null),
     }));
@@ -272,6 +275,15 @@ export class PlatformReviewsService {
     });
     if (!existing) {
       throw new NotFoundException('شما هنوز نظری ثبت نکرده‌اید');
+    }
+
+    // ──── LOCK APPROVED REVIEWS ────
+    // Once approved and published, the review is final.
+    // User must delete it and submit a new one if they want to change it.
+    if (existing.status === PlatformReviewStatus.APPROVED) {
+      throw new BadRequestException(
+        'این نظر تأیید و منتشر شده است. برای تغییر، ابتدا آن را حذف کنید و نظر جدیدی ثبت نمایید.',
+      );
     }
 
     if (existing.status === PlatformReviewStatus.HIDDEN) {

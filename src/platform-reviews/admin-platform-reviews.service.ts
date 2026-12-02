@@ -26,6 +26,7 @@ const ADMIN_REVIEW_SELECT = {
   hasRealBooking: true,
   status: true,
   rejectionReason: true,
+  adminReply: true,
   reviewedByAdminId: true,
   reviewedAt: true,
   createdAt: true,
@@ -131,6 +132,7 @@ export class AdminPlatformReviewsService {
   async approve(
     reviewId: string,
     adminUserId: string,
+    dto: { reply?: string },
     ctx: AdminCtx,
   ) {
     const review = await this.prisma.platformReview.findUnique({
@@ -147,6 +149,8 @@ export class AdminPlatformReviewsService {
 
     const admin = await this.getAdminProfile(adminUserId);
 
+    const sanitizedReply = dto.reply ? sanitizeText(dto.reply) : null;
+
     const updated = await this.prisma.platformReview.update({
       where: { id: reviewId },
       data: {
@@ -154,6 +158,7 @@ export class AdminPlatformReviewsService {
         reviewedByAdminId: admin.id,
         reviewedAt: new Date(),
         rejectionReason: null,
+        adminReply: sanitizedReply,
       },
       select: ADMIN_REVIEW_SELECT,
     });
@@ -174,11 +179,15 @@ export class AdminPlatformReviewsService {
     );
 
     // Notify author (fail-safe)
+    const notifBody = sanitizedReply
+      ? `نظر شما تأیید شد. پاسخ ادمین: ${sanitizedReply}`
+      : 'نظر شما دربارهٔ رزویو تأیید و در صفحهٔ نظرات منتشر شد. از بازخوردتان سپاسگزاریم!';
+
     void this.notificationsService.create(
       review.userId,
       NotificationType.PLATFORM_REVIEW_APPROVED,
       'نظر شما منتشر شد',
-      'نظر شما دربارهٔ رزویو تأیید و در صفحهٔ نظرات منتشر شد. از بازخوردتان سپاسگزاریم!',
+      notifBody,
       { platformReviewId: reviewId },
     ).catch(() => {});
 
@@ -211,9 +220,9 @@ export class AdminPlatformReviewsService {
     }
 
     const sanitizedReason = sanitizeText(dto.reason);
-    if (sanitizedReason.length < 10) {
+    if (sanitizedReason.length < 5) {
       throw new BadRequestException(
-        'دلیل رد پس از پاک‌سازی کمتر از ۱۰ کاراکتر است',
+        'دلیل رد پس از پاک‌سازی کمتر از ۵ کاراکتر است',
       );
     }
 

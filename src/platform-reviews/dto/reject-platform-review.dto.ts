@@ -16,7 +16,7 @@ export class RejectPlatformReviewDto {
     maxLength: 500,
   })
   @IsString({ message: 'دلیل رد باید رشته باشد' })
-  @MinLength(10, { message: 'دلیل رد باید حداقل ۱۰ کاراکتر باشد' })
+  @MinLength(5, { message: 'دلیل رد باید حداقل ۵ کاراکتر باشد' })
   @MaxLength(500, { message: 'دلیل رد نمی‌تواند بیش از ۵۰۰ کاراکتر باشد' })
   reason!: string;
 }

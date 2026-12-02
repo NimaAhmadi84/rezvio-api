@@ -15,7 +15,7 @@ export class HidePlatformReviewDto {
     maxLength: 500,
   })
   @IsString({ message: 'دلیل باید رشته باشد' })
-  @MinLength(10, { message: 'دلیل باید حداقل ۱۰ کاراکتر باشد' })
+  @MinLength(5, { message: 'دلیل باید حداقل ۵ کاراکتر باشد' })
   @MaxLength(500, { message: 'دلیل نمی‌تواند بیش از ۵۰۰ کاراکتر باشد' })
   reason!: string;
 }

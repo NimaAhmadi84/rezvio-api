@@ -26,6 +26,7 @@ import { AdminPlatformReviewsService } from './admin-platform-reviews.service';
 import { QueryAdminPlatformReviewsDto } from './dto/query-admin-platform-reviews.dto';
 import { RejectPlatformReviewDto } from './dto/reject-platform-review.dto';
 import { HidePlatformReviewDto } from './dto/hide-platform-review.dto';
+import { ApprovePlatformReviewDto } from './dto/approve-platform-review.dto';
 import type { AdminCtx } from '../support/admin-support.service';
 
 /**
@@ -88,9 +89,10 @@ export class AdminPlatformReviewsController {
   async approve(
     @CurrentUser() user: AuthUserDto,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApprovePlatformReviewDto,
     @Req() req: Request,
   ) {
-    return this.service.approve(id, user.id, extractCtx(req));
+    return this.service.approve(id, user.id, dto, extractCtx(req));
   }
 
   @Patch(':id/reject')
