@@ -121,7 +121,7 @@ model User {
   adminProfile    Admin? // ← NEW: Admin RBAC profile (Phase 24)
   supportTickets  SupportTicket[] @relation("UserSupportTickets") // ← NEW: Support tickets (Phase 27)
   notifications   Notification[]  @relation("UserNotifications") // ← NEW: In-app notifications (Phase 28A)
-  platformReview  PlatformReview? @relation("UserPlatformReview") // ← NEW: Platform review (Phase 29) — one per user
+  platformReviews PlatformReview[] @relation("UserPlatformReview") // ← UPDATED: Multiple reviews per user allowed
 
   @@map("users")
 }
@@ -719,7 +719,7 @@ model Notification {
  */
 model PlatformReview {
   id     String @id @default(uuid())
-  userId String @unique
+  userId String                    // ← حذف @unique — کاربر می‌تواند چند نظر بدهد
   user   User   @relation("UserPlatformReview", fields: [userId], references: [id], onDelete: Cascade)
 
   // ──── محتوا ────

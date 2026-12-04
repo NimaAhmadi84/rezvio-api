@@ -27,6 +27,16 @@ import { QueryPlatformReviewsDto } from './dto/query-platform-reviews.dto';
 export const MIN_REVIEWS_FOR_AVERAGE = 5;
 
 /**
+ * سقف ضداسپم (Phase 29 — تصمیم صاحب پروژه: چند نظر مجاز، ولی با سقف)
+ *
+ * MAX_OPEN_REVIEWS: حداکثر نظر همزمان در صف بررسی (PENDING + REJECTED).
+ *   جلوگیری از بمباران صف ادمین.
+ * MAX_REVIEWS_PER_DAY: حداکثر ثبت در ۲۴ ساعت.
+ */
+export const MAX_OPEN_REVIEWS = 3;
+export const MAX_REVIEWS_PER_DAY = 5;
+
+/**
  * فیلدهای عمومی نظر — بدون userId کامل، بدون reviewedByAdminId.
  * نام فقط به‌صورت «نام کوچک» منتشر می‌شود (تصمیم صاحب پروژه).
  */
@@ -190,45 +200,79 @@ export class PlatformReviewsService {
     };
   }
 
-  // ──── Own review ────
+  // ──── Own reviews (multiple per user) ────
 
   /**
-   * نظر خودم (هر وضعیتی) — برای صفحهٔ /dashboard/feedback
-   * اگر نظری ثبت نکرده باشد، null برمی‌گرداند (نه 404).
+   * لیست تمام نظرات کاربر — جدیدترین اول.
+   * برای صفحهٔ /dashboard/feedback که هم نظرات قبلی را نشان می‌دهد
+   * و هم فرم ثبت نظر جدید دارد.
+   */
+  async listMine(userId: string) {
+    const items = await this.prisma.platformReview.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: MINE_SELECT,
+    });
+    return { items };
+  }
+
+  /**
+   * آخرین نظر کاربر (سازگاری با UI فعلی).
+   * اگر نظری ندارد، null برمی‌گرداند (نه 404).
    */
   async findMine(userId: string) {
-    const review = await this.prisma.platformReview.findUnique({
+    const review = await this.prisma.platformReview.findFirst({
       where: { userId },
+      orderBy: { createdAt: 'desc' },
       select: MINE_SELECT,
     });
     return review;
   }
 
   /**
-   * ثبت نظر جدید → PENDING (هرگز مستقیم منتشر نمی‌شود)
+   * ثبت نظر جدید → PENDING
    *
-   * hasRealBooking از روی رزروهای واقعی محاسبه می‌شود تا نشان
-   * «کاربر تأییدشده» قابل جعل نباشد.
+   * کاربر می‌تواند چند نظر بدهد، اما سقف ضداسپم داریم:
+   *   - حداکثر MAX_PENDING_REVIEWS نظر در صف بررسی همزمان
+   *   - حداکثر MAX_REVIEWS_PER_DAY نظر در ۲۴ ساعت
+   *
+   * hasRealBooking از روی رزروهای واقعی محاسبه می‌شود.
    */
   async create(userId: string, dto: CreatePlatformReviewDto) {
-    const existing = await this.prisma.platformReview.findUnique({
-      where: { userId },
-      select: { id: true, status: true },
-    });
-    if (existing) {
-      throw new ConflictException({
-        message:
-          'شما قبلاً نظر خود را ثبت کرده‌اید. برای تغییر، آن را ویرایش کنید.',
-        code: 'PLATFORM_REVIEW_EXISTS',
-      });
-    }
-
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, role: true },
     });
     if (!user) {
       throw new NotFoundException('کاربر یافت نشد');
+    }
+
+    // ──── Anti-spam cap #1: pending queue ────
+    const pendingCount = await this.prisma.platformReview.count({
+      where: {
+        userId,
+        status: {
+          in: [PlatformReviewStatus.PENDING, PlatformReviewStatus.REJECTED],
+        },
+      },
+    });
+    if (pendingCount >= MAX_OPEN_REVIEWS) {
+      throw new ConflictException({
+        message: `شما ${MAX_OPEN_REVIEWS} نظر در صف بررسی دارید. تا بررسی آن‌ها صبر کنید یا یکی را حذف کنید.`,
+        code: 'PLATFORM_REVIEW_QUEUE_FULL',
+      });
+    }
+
+    // ──── Anti-spam cap #2: daily limit ────
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const dailyCount = await this.prisma.platformReview.count({
+      where: { userId, createdAt: { gte: since } },
+    });
+    if (dailyCount >= MAX_REVIEWS_PER_DAY) {
+      throw new ConflictException({
+        message: `حداکثر ${MAX_REVIEWS_PER_DAY} نظر در ۲۴ ساعت می‌توانید ثبت کنید. فردا دوباره تلاش کنید.`,
+        code: 'PLATFORM_REVIEW_DAILY_LIMIT',
+      });
     }
 
     const sanitized = sanitizeText(dto.text);
@@ -253,36 +297,36 @@ export class PlatformReviewsService {
     });
 
     this.logger.log(`Platform review ${review.id} submitted by user ${userId}`);
-
-    // ──── Notify moderators (fail-safe) ────
     void this.notifyModerators(review.id, sanitized);
 
     return review;
   }
 
   /**
-   * ویرایش نظر خودم
+   * ویرایش یک نظر مشخص با id
    *
-   * - PENDING: مجاز (هنوز بررسی نشده)
-   * - REJECTED: مجاز → وضعیت به PENDING برمی‌گردد (تصمیم صاحب پروژه)
-   * - APPROVED: مجاز → دوباره به PENDING می‌رود (باید بازبینی شود)
-   * - HIDDEN: غیرمجاز (ادمین مخفی کرده — نیاز به تیکت پشتیبانی)
+   * مالکیت در service چک می‌شود (خط قرمز پروژه).
+   *   - PENDING / REJECTED → مجاز، وضعیت به PENDING برمی‌گردد
+   *   - APPROVED → قفل (نظر منتشرشده نهایی است؛ نظر جدید بدهید)
+   *   - HIDDEN → قفل (نیاز به تیکت پشتیبانی)
    */
-  async updateMine(userId: string, dto: UpdatePlatformReviewDto) {
+  async updateById(userId: string, reviewId: string, dto: UpdatePlatformReviewDto) {
     const existing = await this.prisma.platformReview.findUnique({
-      where: { userId },
-      select: { id: true, status: true },
+      where: { id: reviewId },
+      select: { id: true, userId: true, status: true },
     });
     if (!existing) {
-      throw new NotFoundException('شما هنوز نظری ثبت نکرده‌اید');
+      throw new NotFoundException('نظر یافت نشد');
     }
 
-    // ──── LOCK APPROVED REVIEWS ────
-    // Once approved and published, the review is final.
-    // User must delete it and submit a new one if they want to change it.
+    // ──── Ownership check (service layer — mandatory) ────
+    if (existing.userId !== userId) {
+      throw new NotFoundException('نظر یافت نشد');
+    }
+
     if (existing.status === PlatformReviewStatus.APPROVED) {
       throw new BadRequestException(
-        'این نظر تأیید و منتشر شده است. برای تغییر، ابتدا آن را حذف کنید و نظر جدیدی ثبت نمایید.',
+        'این نظر تأیید و منتشر شده است و قابل ویرایش نیست. می‌توانید نظر جدیدی ثبت کنید.',
       );
     }
 
@@ -302,13 +346,14 @@ export class PlatformReviewsService {
     const hasRealBooking = await this.computeHasRealBooking(userId);
 
     const review = await this.prisma.platformReview.update({
-      where: { userId },
+      where: { id: reviewId },
       data: {
         rating: dto.rating,
         text: sanitized,
         hasRealBooking,
         status: PlatformReviewStatus.PENDING,
         rejectionReason: null,
+        adminReply: null,
         reviewedByAdminId: null,
         reviewedAt: null,
       },
@@ -318,26 +363,39 @@ export class PlatformReviewsService {
     this.logger.log(
       `Platform review ${review.id} edited by user ${userId} → back to PENDING`,
     );
-
     void this.notifyModerators(review.id, sanitized);
 
     return review;
   }
 
   /**
-   * حذف نظر خودم
+   * حذف یک نظر مشخص با id
+   *
+   * مالکیت در service چک می‌شود.
+   * نظرات APPROVED قابل حذف توسط کاربر نیستند (سابقهٔ عمومی).
    */
-  async removeMine(userId: string) {
+  async removeById(userId: string, reviewId: string) {
     const existing = await this.prisma.platformReview.findUnique({
-      where: { userId },
-      select: { id: true },
+      where: { id: reviewId },
+      select: { id: true, userId: true, status: true },
     });
     if (!existing) {
-      throw new NotFoundException('شما هنوز نظری ثبت نکرده‌اید');
+      throw new NotFoundException('نظر یافت نشد');
     }
 
-    await this.prisma.platformReview.delete({ where: { userId } });
-    this.logger.log(`Platform review ${existing.id} deleted by user ${userId}`);
+    // ──── Ownership check (service layer — mandatory) ────
+    if (existing.userId !== userId) {
+      throw new NotFoundException('نظر یافت نشد');
+    }
+
+    if (existing.status === PlatformReviewStatus.APPROVED) {
+      throw new BadRequestException(
+        'نظرات منتشرشده قابل حذف نیستند. برای حذف، تیکت پشتیبانی ثبت کنید.',
+      );
+    }
+
+    await this.prisma.platformReview.delete({ where: { id: reviewId } });
+    this.logger.log(`Platform review ${reviewId} deleted by user ${userId}`);
     return { message: 'نظر شما حذف شد' };
   }
 

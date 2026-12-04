@@ -5,8 +5,10 @@ import {
   Patch,
   Delete,
   Body,
+  Param,
   Query,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -71,10 +73,22 @@ export class PlatformReviewsController {
   @Get('mine')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'نظر خودم (هر وضعیتی)' })
-  @ApiResponse({ status: 200, description: 'نظر یا null اگر ثبت نکرده‌اید' })
+  @ApiOperation({ summary: 'آخرین نظر من (سازگاری عقب‌رو)' })
+  @ApiResponse({ status: 200, description: 'نظر یا null' })
   async findMine(@CurrentUser() user: AuthUserDto) {
     return this.service.findMine(user.id);
+  }
+
+  @Get('mine/list')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'لیست همهٔ نظرات من',
+    description: 'جدیدترین اول. شامل وضعیت، دلیل رد و پاسخ ادمین.',
+  })
+  @ApiResponse({ status: 200, description: '{ items: MyPlatformReview[] }' })
+  async listMine(@CurrentUser() user: AuthUserDto) {
+    return this.service.listMine(user.id);
   }
 
   @Post()
@@ -95,31 +109,40 @@ export class PlatformReviewsController {
     return this.service.create(user.id, dto);
   }
 
-  @Patch('mine')
+  @Patch('mine/:id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({
-    summary: 'ویرایش نظر خودم',
+    summary: 'ویرایش یک نظر مشخص',
     description:
-      'پس از REJECTED، کاربر دلیل را می‌بیند و متن را اصلاح می‌کند. وضعیت به PENDING برمی‌گردد.',
+      'فقط PENDING/REJECTED قابل ویرایش. APPROVED و HIDDEN قفل هستند. مالکیت در service چک می‌شود.',
   })
   @ApiResponse({ status: 200, description: 'نظر ویرایش شد → PENDING' })
-  @ApiResponse({ status: 404, description: 'هنوز نظری ثبت نکرده‌اید' })
-  async updateMine(
+  @ApiResponse({ status: 400, description: 'نظر قفل شده است' })
+  @ApiResponse({ status: 404, description: 'نظر یافت نشد یا متعلق به شما نیست' })
+  async updateById(
     @CurrentUser() user: AuthUserDto,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePlatformReviewDto,
   ) {
-    return this.service.updateMine(user.id, dto);
+    return this.service.updateById(user.id, id, dto);
   }
 
-  @Delete('mine')
+  @Delete('mine/:id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'حذف نظر خودم' })
+  @ApiOperation({
+    summary: 'حذف یک نظر مشخص',
+    description: 'نظرات APPROVED قابل حذف نیستند. مالکیت در service چک می‌شود.',
+  })
   @ApiResponse({ status: 200, description: 'نظر حذف شد' })
-  @ApiResponse({ status: 404, description: 'هنوز نظری ثبت نکرده‌اید' })
-  async removeMine(@CurrentUser() user: AuthUserDto) {
-    return this.service.removeMine(user.id);
+  @ApiResponse({ status: 400, description: 'نظر منتشرشده قابل حذف نیست' })
+  @ApiResponse({ status: 404, description: 'نظر یافت نشد یا متعلق به شما نیست' })
+  async removeById(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.removeById(user.id, id);
   }
 }
