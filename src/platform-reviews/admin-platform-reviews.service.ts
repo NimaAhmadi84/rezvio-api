@@ -351,6 +351,51 @@ export class AdminPlatformReviewsService {
     return updated;
   }
 
+  /**
+   * حذف دائمی نظر توسط ادمین (hard delete)
+   *
+   * چرا لازم است؟
+   *   - moderation واقعی: محتوای متخلف باید کاملاً پاک شود، نه فقط مخفی
+   *   - تست تکرارپذیر: ردیف‌های APPROVED/HIDDEN توسط کاربر قابل حذف نیستند
+   *     و بدون این endpoint روی هم انباشته می‌شوند
+   *
+   * مجوز: review:moderate (در controller)
+   * audit: action = 'review.delete' با snapshot وضعیت قبلی
+   */
+  async remove(reviewId: string, adminUserId: string, ctx: AdminCtx) {
+    const review = await this.prisma.platformReview.findUnique({
+      where: { id: reviewId },
+      select: { id: true, userId: true, status: true, rating: true },
+    });
+    if (!review) {
+      throw new NotFoundException('نظر یافت نشد');
+    }
+
+    const admin = await this.getAdminProfile(adminUserId);
+
+    await this.prisma.platformReview.delete({ where: { id: reviewId } });
+
+    await this.activityLogger.log({
+      adminId: admin.id,
+      action: 'review.delete',
+      targetType: 'PlatformReview',
+      targetId: reviewId,
+      metadata: {
+        previousStatus: review.status,
+        rating: review.rating,
+        authorUserId: review.userId,
+      },
+      ipAddress: ctx.ip,
+      userAgent: ctx.userAgent,
+    });
+
+    this.logger.warn(
+      `Admin ${admin.id} permanently deleted platform review ${reviewId} (was ${review.status})`,
+    );
+
+    return { message: 'نظر برای همیشه حذف شد' };
+  }
+
   // ──── Private helpers ────
 
   /**

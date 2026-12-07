@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -133,5 +134,23 @@ export class AdminPlatformReviewsController {
     @Req() req: Request,
   ) {
     return this.service.hide(id, user.id, dto, extractCtx(req));
+  }
+
+  @Delete(':id')
+  @RequirePermissions('review:moderate')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'حذف دائمی نظر (hard delete)',
+    description:
+      'برای محتوای متخلف یا پاکسازی دادهٔ تست. برخلاف hide، رکورد کاملاً حذف می‌شود. در audit log ثبت می‌شود.',
+  })
+  @ApiResponse({ status: 200, description: 'نظر حذف شد' })
+  @ApiResponse({ status: 404, description: 'نظر یافت نشد' })
+  async remove(
+    @CurrentUser() user: AuthUserDto,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+  ) {
+    return this.service.remove(id, user.id, extractCtx(req));
   }
 }
