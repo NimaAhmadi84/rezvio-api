@@ -30,6 +30,7 @@ import { validateEnv } from './config/env.validation';
 import { AdminModule } from './admin/admin.module';
 import { SupportModule } from './support/support.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PlatformReviewsModule } from './platform-reviews/platform-reviews.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     AdminModule,
     SupportModule,
     NotificationsModule,
+    PlatformReviewsModule,
   ],
   controllers: [AppController],
   providers: [
