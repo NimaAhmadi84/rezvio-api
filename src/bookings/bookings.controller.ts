@@ -61,8 +61,11 @@ export class BookingsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'دریافت رزروهای من (مشتری)' })
   @ApiResponse({ status: 200, description: 'لیست رزروهای کاربر' })
-  findMyBookings(@CurrentUser() user: AuthUserDto) {
-    return this.bookingsService.findMyBookings(user.id);
+  findMyBookings(
+    @CurrentUser() user: AuthUserDto,
+    @Query('view') view?: 'upcoming' | 'history' | 'all',
+  ) {
+    return this.bookingsService.findMyBookings(user.id, view || 'upcoming');
   }
 
   /**

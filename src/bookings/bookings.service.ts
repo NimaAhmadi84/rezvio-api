@@ -452,15 +452,81 @@ export class BookingsService {
   /**
    * دریافت رزروهای خود کاربر (CUSTOMER)
    */
-  async findMyBookings(userId: string) {
+  /**
+   * Self-Healing Logic:
+   * Before returning bookings, fix any stale statuses in the database.
+   * - PENDING + past startTime -> CANCELLED (Auto-expired)
+   * - CONFIRMED + past endTime -> NO_SHOW (Missed appointment)
+   * This runs on every read to ensure data consistency without a cron job.
+   */
+  private async sanitizeStaleBookings(userId: string) {
+    const now = new Date();
+    
+    // 1. Fix Stale PENDING
+    await this.prisma.booking.updateMany({
+      where: {
+        customerId: userId,
+        status: 'PENDING',
+        startTime: { lt: now },
+      },
+      data: {
+        status: 'CANCELLED',
+        cancellationReason: 'AUTO_EXPIRED: زمان تایید منقضی شد',
+      },
+    });
+
+    // 2. Fix Stale CONFIRMED
+    await this.prisma.booking.updateMany({
+      where: {
+        customerId: userId,
+        status: 'CONFIRMED',
+        endTime: { lt: now },
+      },
+      data: {
+        status: 'NO_SHOW',
+      },
+    });
+  }
+
+  async findMyBookings(userId: string, view: 'upcoming' | 'history' | 'all' = 'upcoming') {
+    // Run self-healing first (lightweight updateMany)
+    await this.sanitizeStaleBookings(userId);
+
+    const now = new Date();
+    let whereClause: any = { customerId: userId };
+
+    if (view === 'upcoming') {
+      // Future bookings OR active pending/confirmed that haven't ended yet
+      whereClause.OR = [
+        { startTime: { gte: now } },
+        { 
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          endTime: { gte: now }
+        }
+      ];
+    } else if (view === 'history') {
+      // Past bookings OR completed/cancelled/no_show
+      whereClause.OR = [
+        { endTime: { lt: now } },
+        { status: { in: ['COMPLETED', 'CANCELLED', 'NO_SHOW'] } }
+      ];
+    }
+
+    // Determine sort order based on view
+    // Upcoming: Soonest first (ASC)
+    // History/All: Newest first (DESC)
+    const sortOrder = view === 'upcoming' ? 'asc' : 'desc';
+
     return this.prisma.booking.findMany({
-      where: { customerId: userId },
+      where: whereClause,
+      orderBy: { startTime: sortOrder },
       include: {
         business: {
           select: {
             id: true,
             name: true,
             slug: true,
+            logoUrl: true,
           },
         },
         service: {
@@ -478,7 +544,6 @@ export class BookingsService {
           },
         },
       },
-      orderBy: { startTime: 'desc' },
     });
   }
 
