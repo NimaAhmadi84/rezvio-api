@@ -31,6 +31,7 @@ import { AdminModule } from './admin/admin.module';
 import { SupportModule } from './support/support.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PlatformReviewsModule } from './platform-reviews/platform-reviews.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -81,6 +82,7 @@ import { PlatformReviewsModule } from './platform-reviews/platform-reviews.modul
     SupportModule,
     NotificationsModule,
     PlatformReviewsModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [

@@ -126,7 +126,12 @@ export class AdminDashboardService {
         orderBy: { bookingsCount: 'desc' },
         select: { id: true, name: true, slug: true, bookingsCount: true },
       }),
-    ]);
+    ], {
+      // Increase timeout for slow DB connections (Supabase Free Tier / Cold Start)
+      // Default is 5000ms, we set it to 20000ms (20 seconds)
+      timeout: 20000, 
+      maxWait: 15000,
+    });
 
     // ──── 7-day revenue (current vs previous) ────
     const [revenue7Raw] = await this.prisma.$queryRaw<Array<{ total: bigint }>>`
