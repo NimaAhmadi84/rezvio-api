@@ -85,6 +85,46 @@ enum NotificationType {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// Phase 27.4: Live Chat System
+// ═══════════════════════════════════════════════════════════════
+
+enum ChatStatus {
+  ACTIVE    // گفتگوی باز
+  CLOSED    // بسته شده (توسط کاربر یا ادمین)
+}
+
+model ChatSession {
+  id        String     @id @default(uuid())
+  userId    String
+  user      User       @relation("UserChatSessions", fields: [userId], references: [id], onDelete: Cascade)
+  status    ChatStatus @default(ACTIVE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  closedAt  DateTime?
+
+  messages  ChatMessage[]
+
+  @@index([userId, status])
+  @@index([status, updatedAt]) // برای لیست ادمین (فعال‌ترین‌ها اول)
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id         String      @id @default(uuid())
+  sessionId  String
+  session    ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  
+  senderId   String      // User.id یا Admin.id
+  senderType String      // "USER" or "ADMIN"
+  text       String      @db.Text
+  
+  createdAt  DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+  @@map("chat_messages")
+}
+
+// ═══════════════════════════════════════════════════════════════
 // Phase 29: Platform Reviews — نظرات کاربران دربارهٔ خودِ رزویو
 // جدا از BusinessReview (که نظر دربارهٔ یک کسب‌وکار است)
 // ═══════════════════════════════════════════════════════════════
@@ -121,7 +161,8 @@ model User {
   adminProfile    Admin? // ← NEW: Admin RBAC profile (Phase 24)
   supportTickets  SupportTicket[] @relation("UserSupportTickets") // ← NEW: Support tickets (Phase 27)
   notifications   Notification[]  @relation("UserNotifications") // ← NEW: In-app notifications (Phase 28A)
-  platformReviews PlatformReview[] @relation("UserPlatformReview") // ← UPDATED: Multiple reviews per user allowed
+    platformReviews PlatformReview[] @relation("UserPlatformReview") // ← NEW: Platform review (Phase 29) — one per user
+  chatSessions    ChatSession[]    @relation("UserChatSessions") // ← NEW: Live chat sessions (Phase 27.4)allowed
 
   @@map("users")
 }

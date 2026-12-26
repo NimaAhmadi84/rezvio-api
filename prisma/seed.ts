@@ -86,6 +86,10 @@ const defaultPermissions = [
   // Platform Reviews (Phase 29) — نظرات کاربران دربارهٔ خودِ رزویو
   { code: 'review:view',     module: 'review', action: 'view',     description: 'مشاهده نظرات درباره پلتفرم' },
   { code: 'review:moderate', module: 'review', action: 'moderate', description: 'تأیید/رد/مخفی‌کردن نظرات درباره پلتفرم' },
+
+  // Live Chat (Phase 27.4) — چت آنلاین پشتیبانی
+  { code: 'chat:view',   module: 'chat', action: 'view',   description: 'مشاهده گفتگوهای چت آنلاین' },
+  { code: 'chat:reply',  module: 'chat', action: 'reply',  description: 'پاسخ به پیام‌های چت آنلاین' },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -119,13 +123,14 @@ const defaultRoles = [
   },
   {
     name: 'Support Agent',
-    description: 'پاسخگویی به کاربران و مدیریت نوبت‌ها + تیکت‌های پشتیبانی',
+    description: 'پاسخگویی به کاربران و مدیریت نوبت‌ها + تیکت‌های پشتیبانی + چت زنده',
     isSystem: true,
     permissions: [
       'user:view',
       'booking:view', 'booking:change-status',
       'ticket:view', 'ticket:reply', 'ticket:change-status', // ← Phase 27
       'review:view', // ← Phase 29 (فقط مشاهده نظرات پلتفرم)
+      'chat:view', 'chat:reply', // ← Phase 27.4 (Live Chat)
     ],
   },
   {
